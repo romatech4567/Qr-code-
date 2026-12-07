@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محول الصور إلى QR Code الذكي | رفع جماعي وتصدير PDF</title>
+    <!-- استدعاء خط Cairo العصري للغة العربية -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- مكتبة Tailwind CSS للتصميم المتجاوب -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- مكتبة FontAwesome للأيقونات -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- مكتبات توليد QR Code، وملفات PDF، وضغط ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.1/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+        }
+        /* تأثير منطقة السحب والإفلات */
+        .drop-zone-active {
+            border-color: #4f46e5 !important;
+            background-color: rgba(79, 70, 229, 0.08) !important;
+            transform: scale(1.01);
+        }
+        /* تخصيص شريط التمرير */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- الشريط العلوي (Header) -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+                    <i class="fa-solid fa-qrcode text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl text-slate-900 dark:text-white leading-tight">محول الصور إلى QR</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">توليد جماعي سريع وتصدير PDF / PNG / JPG</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- زر إعدادات الاستضافة السحابية -->
+                <button onclick="openModal('apiModal')" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200/70 dark:border-indigo-800 transition">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span id="apiStatusLabel">إعداد الربط السحابي</span>
+                </button>
+
+                <!-- زر دليل الرفع على GitHub -->
+                <button onclick="openModal('githubModal')" class="p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition" title="كيفية الرفع على GitHub">
+                    <i class="fa-brands fa-github text-lg"></i>
+                </button>
+
+                <!-- زر الوضع الليلي / النهاري -->
+                <button onclick="toggleDarkMode()" class="p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition" title="تبديل المظهر">
+                    <i id="themeIcon" class="fa-solid fa-moon text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- شريط تنبيه ذكي يوضح آلية العمل -->
+        <div id="infoBanner" class="bg-gradient-to-l from-indigo-600 to-violet-600 rounded-2xl p-4 sm:p-5 text-white shadow-lg shadow-indigo-500/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-start gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
+                </div>
+                <div>
+                    <h2 class="font-bold text-base sm:text-lg">حوّل عشرات الصور دفعة واحدة إلى أكواد QR جاهزة للطباعة</h2>
+                    <p class="text-xs sm:text-sm text-indigo-100 mt-1 leading-relaxed">
+                        ارفع صورك الآن! يقوم النظام برفع الصور سحابياً تلقائياً أو ضغطها لإنشاء رابط مباشر عالي الدقة داخل الـ QR Code، مع إمكانية تحميل الكل في ملف <strong>PDF</strong> منسق أو تحميل كل صورة بشكل منفصل.
+                    </p>
+                </div>
+            </div>
+            <button onclick="openModal('apiModal')" class="shrink-0 px-4 py-2 bg-white text-indigo-700 hover:bg-indigo-50 rounded-xl font-bold text-xs sm:text-sm shadow-sm transition">
+                <i class="fa-solid fa-key ml-1"></i> ضبط مفتاح ImgBB (اختياري)
+            </button>
+        </div>
+
+        <!-- منطقة الرفع + لوحة التخصيص -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- منطقة سحب وإفلات الصور (تأخذ عمودين على الشاشات الكبيرة) -->
+            <div class="lg:col-span-2 flex flex-col">
+                <div id="dropZone" class="flex-grow border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-6 sm:p-10 flex flex-col items-center justify-center text-center cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-500 transition-all duration-200 shadow-sm group">
+                    <input type="file" id="fileInput" multiple accept="image/*" class="hidden">
+                    
+                    <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <i class="fa-solid fa-images text-3xl"></i>
+                    </div>
+                    
+                    <h3 class="text-lg sm:text-xl font-bold text-slate-800 dark:text-white mb-2">
+                        اسحب وأفلت الصور هنا أو اضغط للاختيار
+                    </h3>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mb-5">
+                        يدعم اختيار عدة صور في نفس الوقت (JPG, PNG, WEBP, GIF). سيتم توليد كود QR مستقل لكل صورة فوراً.
+                    </p>
+                    
+                    <button type="button" onclick="document.getElementById('fileInput').click()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>اختيار صور من الجهاز</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- لوحة إعدادات وتخصيص شكل الـ QR Code -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4">
+                <div>
+                    <div class="flex items-center gap-2 pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
+                        <i class="fa-solid fa-sliders text-indigo-600"></i>
+                        <h3 class="font-bold text-base">تخصيص شكل الـ QR والتصدير</h3>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- الألوان -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">لون الكود (الأمامي)</label>
+                                <div class="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <input type="color" id="qrDarkColor" value="#0f172a" onchange="regenerateAllQRs()" class="w-8 h-8 rounded-lg cursor-pointer border-0 bg-transparent">
+                                    <span id="darkColorHex" class="text-xs font-mono text-slate-600 dark:text-slate-300">#0f172a</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">لون الخلفية</label>
+                                <div class="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <input type="color" id="qrLightColor" value="#ffffff" onchange="regenerateAllQRs()" class="w-8 h-8 rounded-lg cursor-pointer border-0 bg-transparent">
+                                    <span id="lightColorHex" class="text-xs font-mono text-slate-600 dark:text-slate-300">#ffffff</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- تخطيط ملف الـ PDF الجماعي -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">تخطيط ملف الـ PDF الجماعي</label>
+                            <select id="pdfLayoutSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="grid_2x3">شبكة طباعة (6 أكواد في كل صفحة A4)</option>
+                                <option value="grid_3x4">شبكة مكثفة (12 كود في كل صفحة A4)</option>
+                                <option value="single">كود واحد كبير في كل صفحة A4</option>
+                            </select>
+                        </div>
+
+                        <!-- إظهار اسم الصورة أسفل الكود -->
+                        <label class="flex items-center justify-between cursor-pointer pt-1">
+                            <span class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">طباعة اسم الصورة أسفل الكود</span>
+                            <input type="checkbox" id="includeLabelCheck" checked onchange="regenerateAllQRs()" class="w-4 h-4 accent-indigo-600 rounded cursor-pointer">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- وضع المعالجة -->
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">طريقة ربط الصورة بالـ QR</label>
+                    <select id="uploadModeSelect" onchange="handleModeChange()" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="auto">تلقائي (سحابي مجاني + ضغط ذكي بديل)</option>
+                        <option value="imgbb">استخدام مفتاح ImgBB الخاص بي</option>
+                        <option value="micro_local">تضمين محلي مضغوط (بدون إنترنت)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- شريط التحكم الجماعي (يظهر عند وجود صور مرفوعة) -->
+        <div id="bulkActionBar" class="hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 sticky top-20 z-20">
+            <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-start">
+                <div class="flex items-center gap-2">
+                    <span class="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-sm" id="itemsCountBadge">0 صور</span>
+                    <span id="processingIndicator" class="hidden text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-spinner fa-spin"></i> جاري المعالجة...
+                    </span>
+                </div>
+
+                <button onclick="clearAllItems()" class="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-400 font-semibold px-3 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+                    <i class="fa-solid fa-trash-can ml-1"></i> مسح الكل
+                </button>
+            </div>
+
+            <!-- أزرار التحميل الجماعي -->
+            <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
+                <button onclick="downloadAllAsPDF()" class="flex-1 sm:flex-initial px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-xs sm:text-sm">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>تحميل الكل PDF</span>
+                </button>
+
+                <button onclick="downloadAllAsZIP('png')" class="flex-1 sm:flex-initial px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-xs sm:text-sm">
+                    <i class="fa-solid fa-file-zipper"></i>
+                    <span>الكل صور PNG (ZIP)</span>
+                </button>
+
+                <button onclick="downloadAllAsZIP('jpg')" class="flex-1 sm:flex-initial px-4 py-2.5 bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-xs sm:text-sm">
+                    <i class="fa-solid fa-images"></i>
+                    <span>الكل صور JPG (ZIP)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- شبكة عرض البطاقات (Cards Grid) -->
+        <div id="cardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <!-- يتم توليد البطاقات هنا ديناميكياً عبر JavaScript -->
+        </div>
+
+        <!-- حالة الفراغ الأولية -->
+        <div id="emptyState" class="py-12 text-center">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800/80 text-slate-400 mb-3">
+                <i class="fa-solid fa-qrcode text-2xl"></i>
+            </div>
+            <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">لم تقم بإضافة أي صور بعد. ارفع صوراً من الأعلى للبدء فوراً!</p>
+        </div>
+
+    </main>
+
+    <!-- التذييل (Footer) -->
+    <footer class="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-5 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <p>تم تطوير الأداة لتعمل بالكامل في المتصفح وجاهزة للاستضافة المجانية على <strong>GitHub Pages</strong>.</p>
+            <div class="flex items-center gap-4">
+                <button onclick="openModal('githubModal')" class="hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold transition">
+                    <i class="fa-brands fa-github ml-1"></i> شرح الرفع على GitHub
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- إشعار منبثق (Toast Notification) بديل لـ alert() -->
+    <div id="toastContainer" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- نافذة إعداد مفتاح ImgBB السحابي -->
+    <div id="apiModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 class="font-bold text-lg flex items-center gap-2">
+                    <i class="fa-solid fa-cloud text-indigo-600"></i>
+                    <span>إعداد الاستضافة السحابية للصور (ImgBB)</span>
+                </h3>
+                <button onclick="closeModal('apiModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 space-y-2.5 leading-relaxed">
+                <p>
+                    <strong>لماذا نحتاج رابطاً للصورة؟</strong> رمز الـ QR Code يخزن نصوصاً أو روابط (بحد أقصى ~2 كيلوبايت)، لذلك لكي يفتح الهاتف صورتك الأصلية بدقتها الكاملة عند مسح الكود، يتم رفع الصورة تلقائياً للحصول على رابط مباشر.
+                </p>
+                <div class="bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-900 rounded-xl p-3 text-xs space-y-1">
+                    <p class="font-bold text-indigo-800 dark:text-indigo-300">كيف تحصل على مفتاح ImgBB مجاني مدى الحياة في 30 ثانية؟</p>
+                    <ol class="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-300">
+                        <li>افتح موقع <a href="https://api.imgbb.com/" target="_blank" class="text-indigo-600 dark:text-indigo-400 underline font-bold">api.imgbb.com</a> وسجل حساباً مجانياً.</li>
+                        <li>اضغط على زر <strong>Get API Key</strong> وانسخ الكود.</li>
+                        <li>الصقه في الخانة بالأسفل وسيتم حفظه في متصفحك تلقائياً.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">مفتاح ImgBB API Key:</label>
+                <input type="text" id="imgbbApiKeyInput" placeholder="مثال: 8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" dir="ltr">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeModal('apiModal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">إلغاء</button>
+                <button onclick="saveApiKey()" class="px-5 py-2 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">حفظ المفتاح</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة شرح الرفع على GitHub -->
+    <div id="githubModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 class="font-bold text-lg flex items-center gap-2">
+                    <i class="fa-brands fa-github text-slate-800 dark:text-white"></i>
+                    <span>كيفية نشر الأداة مجاناً على GitHub Pages</span>
+                </h3>
+                <button onclick="closeModal('githubModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 space-y-3 leading-relaxed">
+                <p>هذا المشروع مبني بالكامل في ملف واحد (<code class="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded font-mono">index.html</code>) لكي يسهل رفعه وتشغيله بدون أي سيرفر:</p>
+                <ol class="list-decimal list-inside space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <li>أنشئ مستودعاً جديداً (<strong>New Repository</strong>) على حسابك في GitHub.</li>
+                    <li>ارفع هذا الملف باسم <code class="font-mono text-indigo-600 dark:text-indigo-400 font-bold">index.html</code> داخل المستودع.</li>
+                    <li>اذهب إلى تبويب <strong>Settings</strong> ثم اختر <strong>Pages</strong> من القائمة الجانبية.</li>
+                    <li>تحت قسم <strong>Branch</strong>، اختر <code class="font-mono">main</code> ثم اضغط <strong>Save</strong>.</li>
+                    <li>خلال دقيقة ستحصل على رابط موقعك المباشر ويعمل من الجوال والكمبيوتر!</li>
+                </ol>
+            </div>
+
+            <div class="flex justify-end pt-2">
+                <button onclick="closeModal('githubModal')" class="px-5 py-2 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white">فهمت، شكراً</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- كود JavaScript المتكامل -->
+    <script>
+        // ==========================================
+        // 1. إدارة الحالة العامة (State Management)
+        // ==========================================
+        let qrItems = []; // مصفوفة تخزين بيانات كل صورة والـ QR الخاص بها
+        let imgbbApiKey = localStorage.getItem('qr_imgbb_api_key') || '';
+
+        // تهيئة الصفحة عند التحميل
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            updateApiStatusUI();
+            setupDragAndDrop();
+
+            // تحديث نص كود اللون عند تغييره
+            document.getElementById('qrDarkColor').addEventListener('input', (e) => {
+                document.getElementById('darkColorHex').textContent = e.target.value;
+            });
+            document.getElementById('qrLightColor').addEventListener('input', (e) => {
+                document.getElementById('lightColorHex').textContent = e.target.value;
+            });
+        });
+
+        // ==========================================
+        // 2. المظهر (الوضع الليلي / النهاري) والنوافذ
+        // ==========================================
+        function initTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeIcon').classList.replace('fa-moon', 'fa-sun');
+            }
+        }
+
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            const icon = document.getElementById('themeIcon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+                icon.classList.replace('fa-sun', 'fa-moon');
+            } else {
+                html.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+                icon.classList.replace('fa-moon', 'fa-sun');
+            }
+        }
+
+        function openModal(id) {
+            if (id === 'apiModal') {
+                document.getElementById('imgbbApiKeyInput').value = imgbbApiKey;
+            }
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function saveApiKey() {
+            const val = document.getElementById('imgbbApiKeyInput').value.trim();
+            imgbbApiKey = val;
+            localStorage.setItem('qr_imgbb_api_key', val);
+            updateApiStatusUI();
+            closeModal('apiModal');
+            showToast(val ? 'تم حفظ مفتاح ImgBB بنجاح!' : 'تم مسح المفتاح والعودة للوضع التلقائي', 'success');
+        }
+
+        function updateApiStatusUI() {
+            const label = document.getElementById('apiStatusLabel');
+            if (imgbbApiKey) {
+                label.innerHTML = 'ImgBB مفعل <i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i>';
+                document.getElementById('uploadModeSelect').value = 'imgbb';
+            } else {
+                label.textContent = 'إعداد الربط السحابي';
+            }
+        }
+
+        function handleModeChange() {
+            const mode = document.getElementById('uploadModeSelect').value;
+            if (mode === 'imgbb' && !imgbbApiKey) {
+                openModal('apiModal');
+            }
+        }
+
+        // نظام إشعارات أنيق بديل لـ alert
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white dark:bg-slate-700'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-circle-info'
+            };
+
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs sm:text-sm font-semibold transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ==========================================
+        // 3. استقبال الصور (سحب وإفلات + اختيار متعدد)
+        // ==========================================
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.add('drop-zone-active'), false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.remove('drop-zone-active'), false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    handleFiles(files);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleFiles(e.target.files);
+                    e.target.value = ''; // إعادة تعيين للسماح برفع نفس الملف مجدداً
+                }
+            });
+        }
+
+        async function handleFiles(fileList) {
+            const imageFiles = Array.from(fileList).filter(file => file.type.startsWith('image/'));
+            
+            if (imageFiles.length === 0) {
+                showToast('يرجى اختيار ملفات صور صالحة فقط (JPG, PNG, WEBP)', 'error');
+                return;
+            }
+
+            showToast(`جاري معالجة ${imageFiles.length} صورة...`, 'info');
+            document.getElementById('processingIndicator').classList.remove('hidden');
+
+            // إنشاء العناصر المبدئية في الواجهة فوراً
+            const newItems = imageFiles.map(file => {
+                const cleanName = file.name.replace(/\.[^/.]+$/, ""); // إزالة الامتداد ليكون عنواناً أنيقاً
+                const id = 'qr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                const previewUrl = URL.createObjectURL(file);
+
+                return {
+                    id,
+                    file,
+                    title: cleanName,
+                    previewUrl,
+                    targetUrl: '',
+                    status: 'processing', // processing | cloud | local | error
+                    statusText: 'جاري الرفع والتوليد...',
+                    qrCanvasDataUrl: ''
+                };
+            });
+
+            qrItems = [...qrItems, ...newItems];
+            updateUIState();
+            renderCards();
+
+            // معالجة كل صورة على التوازي
+            await Promise.all(newItems.map(item => processSingleImageItem(item)));
+
+            document.getElementById('processingIndicator').classList.add('hidden');
+            showToast('اكتمل توليد جميع رموز QR Code!', 'success');
+        }
+
+        // ==========================================
+        // 4. تحويل الصورة إلى رابط وتوليد QR Code
+        // ==========================================
+        async function processSingleImageItem(item) {
+            const mode = document.getElementById('uploadModeSelect').value;
+
+            try {
+                let finalUrl = '';
+                let usedMethod = 'cloud';
+
+                // الخيار 1: استخدام مفتاح ImgBB إذا توفر أو كان محدداً
+                if ((mode === 'imgbb' || mode === 'auto') && imgbbApiKey) {
+                    finalUrl = await uploadToImgBB(item.file, imgbbApiKey);
+                    usedMethod = 'cloud';
+                } 
+                // الخيار 2: الوضع التلقائي بدون مفتاح -> محاولة الرفع السحابي المؤقت ثم البديل المحلي المضغوط
+                else if (mode === 'auto') {
+                    try {
+                        finalUrl = await uploadToTmpFiles(item.file);
+                        usedMethod = 'cloud';
+                    } catch (err) {
+                        // في حال حظر CORS أو عدم توفر الإنترنت، نستخدم التضمين المصغر الذكي
+                        finalUrl = await createMicroDataURI(item.file);
+                        usedMethod = 'local';
+                    }
+                } 
+                // الخيار 3: الوضع المحلي المضغوط مباشرة
+                else {
+                    finalUrl = await createMicroDataURI(item.file);
+                    usedMethod = 'local';
+                }
+
+                item.targetUrl = finalUrl;
+                item.status = usedMethod;
+                item.statusText = usedMethod === 'cloud' ? 'رابط سحابي مباشر (دقة كاملة)' : 'مضمّن محلياً (صورة مصغرة)';
+
+                // توليد صورة الـ QR Code النهائية (شاملة العنوان إن وجد)
+                item.qrCanvasDataUrl = await generateBrandedQRImage(item.targetUrl, item.title);
+
+            } catch (error) {
+                console.error('Error processing image:', error);
+                // محاولة أخيرة عبر التضمين المصغر لضمان عدم فشل البطاقة
+                try {
+                    item.targetUrl = await createMicroDataURI(item.file);
+                    item.status = 'local';
+                    item.statusText = 'مضمّن محلياً (بديل تلقائي)';
+                    item.qrCanvasDataUrl = await generateBrandedQRImage(item.targetUrl, item.title);
+                } catch (fallbackErr) {
+                    item.status = 'error';
+                    item.statusText = 'تعذرت المعالجة';
+                }
+            }
+
+            updateSingleCardDOM(item);
+        }
+
+        // الرفع إلى ImgBB API
+        async function uploadToImgBB(file, apiKey) {
+            const formData = new FormData();
+            formData.append('image', file);
+
+            const response = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            if (data && data.success && data.data && data.data.url) {
+                return data.data.url;
+            } else {
+                throw new Error('ImgBB upload failed');
+            }
+        }
+
+        // الرفع السحابي المجاني بدون مفتاح (tmpfiles.org)
+        async function uploadToTmpFiles(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            const response = await fetch('https://tmpfiles.org/api/v1/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            if (data && data.status === 'success' && data.data && data.data.url) {
+                // تحويل الرابط العادي إلى رابط عرض مباشر للصورة
+                return data.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+            } else {
+                throw new Error('Tmpfiles upload failed');
+            }
+        }
+
+        // ضغط الصورة إلى Data URI صغير جداً ليقبل التخزين داخل QR Code مباشرة
+        function createMicroDataURI(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const reader = new FileReader();
+
+                reader.onload = (e) => {
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        // تصغير الأبعاد لتناسب سعة QR Code القصوى (~2KB)
+                        const maxDim = 64;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height) {
+                            if (width > maxDim) {
+                                height = Math.round((height * maxDim) / width);
+                                width = maxDim;
+                            }
+                        } else {
+                            if (height > maxDim) {
+                                width = Math.round((width * maxDim) / height);
+                                height = maxDim;
+                            }
+                        }
+
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        // ضغط بصيغة WEBP أو JPEG بجودة منخفضة جداً لضمان قراءة الكود
+                        let dataUrl = canvas.toDataURL('image/webp', 0.35);
+                        if (dataUrl.length > 2200) {
+                            dataUrl = canvas.toDataURL('image/jpeg', 0.25);
+                        }
+                        resolve(dataUrl);
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // رسم الـ QR Code عالي الدقة على Canvas مع إضافة العنوان أسفله اختيارياً
+        async function generateBrandedQRImage(text, labelText) {
+            const darkColor = document.getElementById('qrDarkColor').value;
+            const lightColor = document.getElementById('qrLightColor').value;
+            const includeLabel = document.getElementById('includeLabelCheck').checked;
+
+            const qrSize = 600; // دقة عالية للطباعة والتحميل
+            const padding = 40;
+            const labelHeight = (includeLabel && labelText) ? 70 : 0;
+
+            const tempQrCanvas = document.createElement('canvas');
+            await QRCode.toCanvas(tempQrCanvas, text, {
+                width: qrSize,
+                margin: 1,
+                color: {
+                    dark: darkColor,
+                    light: lightColor
+                },
+                errorCorrectionLevel: 'M'
+            });
+
+            const finalCanvas = document.createElement('canvas');
+            finalCanvas.width = qrSize + (padding * 2);
+            finalCanvas.height = qrSize + (padding * 2) + labelHeight;
+
+            const ctx = finalCanvas.getContext('2d');
+            // ملء الخلفية
+            ctx.fillStyle = lightColor;
+            ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+
+            // رسم الـ QR
+            ctx.drawImage(tempQrCanvas, padding, padding);
+
+            // رسم العنوان أسفل الـ QR
+            if (includeLabel && labelText) {
+                ctx.fillStyle = darkColor;
+                ctx.font = 'bold 28px Cairo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // قص النص الطويل لكي لا يخرج عن الإطار
+                let displayTitle = labelText;
+                if (displayTitle.length > 32) {
+                    displayTitle = displayTitle.substring(0, 30) + '...';
+                }
+                ctx.fillText(displayTitle, finalCanvas.width / 2, qrSize + padding + (labelHeight / 2) - 5);
+            }
+
+            return finalCanvas.toDataURL('image/png');
+        }
+
+        // إعادة توليد جميع الأكواد عند تغيير اللون أو إعدادات العنوان
+        async function regenerateAllQRs() {
+            if (qrItems.length === 0) return;
+            for (const item of qrItems) {
+                if (item.targetUrl) {
+                    item.qrCanvasDataUrl = await generateBrandedQRImage(item.targetUrl, item.title);
+                    updateSingleCardDOM(item);
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. بناء وتحديث واجهة البطاقات (DOM Rendering)
+        // ==========================================
+        function updateUIState() {
+            const hasItems = qrItems.length > 0;
+            document.getElementById('bulkActionBar').classList.toggle('hidden', !hasItems);
+            document.getElementById('emptyState').classList.toggle('hidden', hasItems);
+            document.getElementById('itemsCountBadge').textContent = `${qrItems.length} ${qrItems.length === 1 ? 'صورة' : 'صور'}`;
+        }
+
+        function renderCards() {
+            const grid = document.getElementById('cardsGrid');
+            grid.innerHTML = '';
+
+            qrItems.forEach(item => {
+                const card = document.createElement('div');
+                card.id = `card_${item.id}`;
+                card.className = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4';
+                card.innerHTML = buildCardInnerHTML(item);
+                grid.appendChild(card);
+            });
+        }
+
+        function updateSingleCardDOM(item) {
+            const card = document.getElementById(`card_${item.id}`);
+            if (card) {
+                card.innerHTML = buildCardInnerHTML(item);
+            }
+        }
+
+        function buildCardInnerHTML(item) {
+            let badgeHTML = '';
+            if (item.status === 'processing') {
+                badgeHTML = `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"><i class="fa-solid fa-spinner fa-spin"></i> ${item.statusText}</span>`;
+            } else if (item.status === 'cloud') {
+                badgeHTML = `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"><i class="fa-solid fa-cloud-check"></i> ${item.statusText}</span>`;
+            } else if (item.status === 'local') {
+                badgeHTML = `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300"><i class="fa-solid fa-microchip"></i> ${item.statusText}</span>`;
+            } else {
+                badgeHTML = `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"><i class="fa-solid fa-triangle-exclamation"></i> ${item.statusText}</span>`;
+            }
+
+            const qrPreviewSection = item.qrCanvasDataUrl
+                ? `<img src="${item.qrCanvasDataUrl}" alt="QR Code" class="w-44 h-44 object-contain rounded-xl border border-slate-100 dark:border-slate-800 shadow-sm mx-auto bg-white">`
+                : `<div class="w-44 h-44 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center mx-auto text-slate-400 gap-2">
+                     <i class="fa-solid fa-qrcode text-3xl animate-pulse"></i>
+                     <span class="text-xs">جاري التوليد...</span>
+                   </div>`;
+
+            const disabledAttr = !item.qrCanvasDataUrl ? 'disabled opacity-50 cursor-not-allowed' : '';
+
+            return `
+                <div class="space-y-3">
+                    <!-- رأس البطاقة: الصورة المصغرة + زر الحذف -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <img src="${item.previewUrl}" alt="${item.title}" class="w-11 h-11 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0">
+                            <div class="min-w-0">
+                                ${badgeHTML}
+                                <p class="text-[11px] text-slate-400 truncate mt-0.5" dir="ltr">${(item.file.size / 1024).toFixed(1)} KB</p>
+                            </div>
+                        </div>
+                        <button onclick="removeItem('${item.id}')" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition shrink-0" title="حذف الصورة">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+
+                    <!-- معاينة الـ QR Code -->
+                    <div class="py-2 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl flex items-center justify-center">
+                        ${qrPreviewSection}
+                    </div>
+
+                    <!-- حقل تعديل العنوان -->
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">اسم / عنوان الكود (يظهر في الطباعة):</label>
+                        <input type="text" value="${escapeHtml(item.title)}" onchange="updateItemTitle('${item.id}', this.value)" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <!-- حقل تعديل الرابط يدوياً إذا أراد المستخدم -->
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">الرابط المضمن داخل الكود:</label>
+                        <div class="flex items-center gap-1">
+                            <input type="text" value="${escapeHtml(item.targetUrl)}" onchange="updateItemUrl('${item.id}', this.value)" placeholder="https://..." class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" dir="ltr">
+                            ${item.targetUrl.startsWith('http') ? `<a href="${item.targetUrl}" target="_blank" class="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-600 dark:text-indigo-400 rounded-lg text-xs" title="فتح الرابط"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- أزرار التحميل الفردي (PNG / JPG / PDF) -->
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-1.5">
+                    <button onclick="downloadSingleImage('${item.id}', 'png')" ${disabledAttr} class="py-2 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-download"></i> PNG
+                    </button>
+                    <button onclick="downloadSingleImage('${item.id}', 'jpg')" ${disabledAttr} class="py-2 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-image"></i> JPG
+                    </button>
+                    <button onclick="downloadSinglePDF('${item.id}')" ${disabledAttr} class="py-2 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:hover:bg-rose-900 dark:text-rose-300 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-file-pdf"></i> PDF
+                    </button>
+                </div>
+            `;
+        }
+
+        async function updateItemTitle(id, newTitle) {
+            const item = qrItems.find(i => i.id === id);
+            if (!item) return;
+            item.title = newTitle.trim() || 'QR_Code';
+            if (item.targetUrl) {
+                item.qrCanvasDataUrl = await generateBrandedQRImage(item.targetUrl, item.title);
+                updateSingleCardDOM(item);
+            }
+        }
+
+        async function updateItemUrl(id, newUrl) {
+            const item = qrItems.find(i => i.id === id);
+            if (!item || !newUrl.trim()) return;
+            item.targetUrl = newUrl.trim();
+            item.status = 'cloud';
+            item.statusText = 'رابط مخصص';
+            item.qrCanvasDataUrl = await generateBrandedQRImage(item.targetUrl, item.title);
+            updateSingleCardDOM(item);
+            showToast('تم تحديث رابط الـ QR Code', 'success');
+        }
+
+        function removeItem(id) {
+            const index = qrItems.findIndex(i => i.id === id);
+            if (index > -1) {
+                URL.revokeObjectURL(qrItems[index].previewUrl);
+                qrItems.splice(index, 1);
+                updateUIState();
+                renderCards();
+            }
+        }
+
+        function clearAllItems() {
+            qrItems.forEach(item => URL.revokeObjectURL(item.previewUrl));
+            qrItems = [];
+            updateUIState();
+            renderCards();
+            showToast('تم مسح جميع العناصر', 'info');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        // ==========================================
+        // 6. وظائف التصدير والتحميل (PNG, JPG, PDF, ZIP)
+        // ==========================================
+
+        // تحويل DataURL إلى صيغة JPG بخلفية صلبة
+        function convertDataUrlToJPG(pngDataUrl) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                    resolve(canvas.toDataURL('image/jpeg', 0.95));
+                };
+                img.src = pngDataUrl;
+            });
+        }
+
+        // تحميل صورة QR واحدة (PNG أو JPG)
+        async function downloadSingleImage(id, format) {
+            const item = qrItems.find(i => i.id === id);
+            if (!item || !item.qrCanvasDataUrl) return;
+
+            let dataUrl = item.qrCanvasDataUrl;
+            if (format === 'jpg') {
+                dataUrl = await convertDataUrlToJPG(dataUrl);
+            }
+
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = `${sanitizeFilename(item.title)}_QR.${format}`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // تحميل ملف PDF لكود واحد فقط
+        async function downloadSinglePDF(id) {
+            const item = qrItems.find(i => i.id === id);
+            if (!item || !item.qrCanvasDataUrl) return;
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const qrSize = 110; // حجم 11 سم في منتصف الصفحة
+            const x = (pageWidth - qrSize) / 2;
+            const y = (pageHeight - qrSize) / 2 - 10;
+
+            doc.addImage(item.qrCanvasDataUrl, 'PNG', x, y, qrSize, qrSize);
+            doc.save(`${sanitizeFilename(item.title)}_QR.pdf`);
+            showToast('تم تحميل ملف الـ PDF الفردي بنجاح', 'success');
+        }
+
+        // تحميل جميع الأكواد في ملف PDF واحد منسق
+        async function downloadAllAsPDF() {
+            const readyItems = qrItems.filter(i => i.qrCanvasDataUrl);
+            if (readyItems.length === 0) {
+                showToast('لا توجد أكواد جاهزة للتحميل بعد', 'error');
+                return;
+            }
+
+            showToast('جاري تجهيز ملف الـ PDF الشامل...', 'info');
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            const layout = document.getElementById('pdfLayoutSelect').value;
+            const pageWidth = doc.internal.pageSize.getWidth();   // 210mm
+            const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
+
+            if (layout === 'single') {
+                // كود واحد كبير في كل صفحة
+                readyItems.forEach((item, idx) => {
+                    if (idx > 0) doc.addPage();
+                    const qrSize = 125;
+                    const x = (pageWidth - qrSize) / 2;
+                    const y = (pageHeight - qrSize) / 2;
+                    doc.addImage(item.qrCanvasDataUrl, 'PNG', x, y, qrSize, qrSize);
+                });
+            } else {
+                // شبكة طباعة (2x3 أو 3x4)
+                const cols = layout === 'grid_3x4' ? 3 : 2;
+                const rows = layout === 'grid_3x4' ? 4 : 3;
+                const perPage = cols * rows;
+
+                const marginX = 14;
+                const marginY = 14;
+                const usableW = pageWidth - (marginX * 2);
+                const usableH = pageHeight - (marginY * 2);
+
+                const cellW = usableW / cols;
+                const cellH = usableH / rows;
+                const imgSize = Math.min(cellW, cellH) - 10;
+
+                readyItems.forEach((item, idx) => {
+                    if (idx > 0 && idx % perPage === 0) {
+                        doc.addPage();
+                    }
+
+                    const indexInPage = idx % perPage;
+                    const row = Math.floor(indexInPage / cols);
+                    const col = indexInPage % cols;
+
+                    const x = marginX + (col * cellW) + ((cellW - imgSize) / 2);
+                    const y = marginY + (row * cellH) + ((cellH - imgSize) / 2);
+
+                    // إطار خفيف للقص
+                    doc.setDrawColor(230, 232, 236);
+                    doc.roundedRect(marginX + (col * cellW) + 2, marginY + (row * cellH) + 2, cellW - 4, cellH - 4, 3, 3);
+
+                    doc.addImage(item.qrCanvasDataUrl, 'PNG', x, y, imgSize, imgSize);
+                });
+            }
+
+            doc.save(`All_QR_Codes_${readyItems.length}.pdf`);
+            showToast(`تم تحميل ملف PDF يحتوي على ${readyItems.length} كود!`, 'success');
+        }
+
+        // تحميل جميع الصور في ملف مضغوط ZIP (PNG أو JPG)
+        async function downloadAllAsZIP(format) {
+            const readyItems = qrItems.filter(i => i.qrCanvasDataUrl);
+            if (readyItems.length === 0) {
+                showToast('لا توجد أكواد جاهزة للتحميل بعد', 'error');
+                return;
+            }
+
+            showToast(`جاري ضغط ${readyItems.length} صورة بصيغة ${format.toUpperCase()}...`, 'info');
+            const zip = new JSZip();
+            const folder = zip.folder(`QR_Codes_${format.toUpperCase()}`);
+
+            for (let i = 0; i < readyItems.length; i++) {
+                const item = readyItems[i];
+                let dataUrl = item.qrCanvasDataUrl;
+                if (format === 'jpg') {
+                    dataUrl = await convertDataUrlToJPG(dataUrl);
+                }
+                const base64Data = dataUrl.split(',')[1];
+                const fileName = `${i + 1}_${sanitizeFilename(item.title)}.${format}`;
+                folder.file(fileName, base64Data, { base64: true });
+            }
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `QR_Codes_${format.toUpperCase()}_${readyItems.length}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('تم تحميل الملف المضغوط بنجاح!', 'success');
+        }
+
+        function sanitizeFilename(name) {
+            return (name || 'QR_Image').replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, '_');
+        }
+    </script>
+</body>
+</html>
